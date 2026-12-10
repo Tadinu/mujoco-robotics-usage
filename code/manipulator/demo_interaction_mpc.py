@@ -56,9 +56,9 @@ def run(robot="ur5e", scenario="combined", controller="adaptive", duration=13.0,
     stride = 5  # 500 Hz physics/observer, 100 Hz receding-horizon control.
     torque = np.zeros(plant.nu)
     records = {key: [] for key in ["time", "q", "velocity", "position", "reference",
-               "torque", "force_estimate", "force_input", "force_truth", "contact_force",
-               "margin", "tolerance", "slack", "relaxation", "observer_fit_error",
-               "command_ms", "solver_ok"]}
+                                   "torque", "force_estimate", "force_input", "force_truth", "contact_force",
+                                   "margin", "tolerance", "slack", "relaxation", "observer_fit_error",
+                                   "command_ms", "solver_ok"]}
     output = Path(output) if output else None
     if output:
         output.mkdir(parents=True, exist_ok=True)
@@ -74,7 +74,7 @@ def run(robot="ur5e", scenario="combined", controller="adaptive", duration=13.0,
             import imageio.v2 as imageio
             renderer = stack.enter_context(mujoco.Renderer(plant, height=720, width=960))
             writer = stack.enter_context(imageio.get_writer(str(output / "simulation.mp4"),
-                                         fps=25, codec="libx264", quality=8))
+                                                            fps=25, codec="libx264", quality=8))
         if viewer:
             import mujoco.viewer as mj_viewer
             live = stack.enter_context(mj_viewer.launch_passive(plant, state))
@@ -91,26 +91,26 @@ def run(robot="ur5e", scenario="combined", controller="adaptive", duration=13.0,
             if step % stride == 0:
                 tick = time.perf_counter()
                 torque, info = mpc.command(state.qpos, state.qvel, used_force,
-                    trajectory(t + mpc.times, origin))
+                                           trajectory(t + mpc.times, origin))
                 command_ms = (time.perf_counter() - tick) * 1000
                 ref = trajectory(t, origin)[0]
                 records["time"].append(t)
                 for key, value in {"q": state.qpos, "velocity": state.qvel,
-                    "position": position, "reference": ref, "torque": torque,
-                    "force_estimate": observer.force, "force_input": used_force,
-                    "force_truth": np.zeros(3) if step == 0 else truth,
-                    "contact_force": np.zeros(3) if step == 0 else contact,
-                    "margin": 1 - np.abs(torque) / limits,
-                    "tolerance": info["tolerance"], "slack": info["slack"],
-                    "relaxation": info["relaxation"],
-                    "observer_fit_error": observer.fit_error,
-                    "command_ms": command_ms,
-                    "solver_ok": info["status"] in ("solved", "solved inaccurate")}.items():
+                                   "position": position, "reference": ref, "torque": torque,
+                                   "force_estimate": observer.force, "force_input": used_force,
+                                   "force_truth": np.zeros(3) if step == 0 else truth,
+                                   "contact_force": np.zeros(3) if step == 0 else contact,
+                                   "margin": 1 - np.abs(torque) / limits,
+                                   "tolerance": info["tolerance"], "slack": info["slack"],
+                                   "relaxation": info["relaxation"],
+                                   "observer_fit_error": observer.fit_error,
+                                   "command_ms": command_ms,
+                                   "solver_ok": info["status"] in ("solved", "solved inaccurate")}.items():
                     records[key].append(np.array(value).copy())
             state.ctrl[:] = torque
             state.mocap_pos[0] = trajectory(t, origin)[0]
             mujoco.mj_step(plant, state)
-            if not np.all(np.isfinite(state.qpos)) or abs(state.time - (step+1)*dt) > dt/2:
+            if not np.all(np.isfinite(state.qpos)) or abs(state.time - (step + 1) * dt) > dt / 2:
                 raise RuntimeError("Simulation became unstable or reset")
             observer.update(M, h, jac, old_velocity, state.qvel,
                             state.qfrc_actuator, dt, nominal.dof_damping)
@@ -118,8 +118,8 @@ def run(robot="ur5e", scenario="combined", controller="adaptive", duration=13.0,
             contact = contact_force(plant, state)
             peak_contact = max(peak_contact, float(np.linalg.norm(contact)))
             minimum_joint_clearance = min(minimum_joint_clearance,
-                float(np.min(state.qpos - plant.jnt_range[:, 0])),
-                float(np.min(plant.jnt_range[:, 1] - state.qpos)))
+                                          float(np.min(state.qpos - plant.jnt_range[:, 0])),
+                                          float(np.min(plant.jnt_range[:, 1] - state.qpos)))
             mujoco.mj_forward(plant, state)
             new_jac = kinematics(plant, state)[2]
             ee_acceleration = (new_jac @ state.qvel - jac @ old_velocity) / dt
@@ -140,14 +140,16 @@ def run(robot="ur5e", scenario="combined", controller="adaptive", duration=13.0,
         "robot": robot, "scenario": scenario, "controller": controller,
         "duration_s": float(state.time), "payload_kg": mass,
         "torque_limits_nm": limits.tolist(), "force_input_n": force_input,
-        "tracking_rmse_m": float(np.sqrt(np.mean(tracking_error**2))),
+        "tracking_rmse_m": float(np.sqrt(np.mean(tracking_error ** 2))),
         "peak_contact_n": peak_contact,
         "minimum_joint_clearance_rad": minimum_joint_clearance,
         "minimum_torque_margin": float(log["margin"].min()),
-        "settled_contact_n": float(np.mean(np.linalg.norm(log["contact_force"][settled], axis=1))) if settled.any() else None,
+        "settled_contact_n": float(
+            np.mean(np.linalg.norm(log["contact_force"][settled], axis=1))) if settled.any() else None,
         "settled_min_joint_margin": float(np.mean(log["margin"][settled].min(axis=1))) if settled.any() else None,
         "force_rmse_n": float(np.sqrt(np.mean(np.sum((log["force_estimate"][observer_valid]
-                           - log["force_truth"][observer_valid])**2, axis=1)))) if observer_valid.any() else None,
+                                                      - log["force_truth"][observer_valid]) ** 2,
+                                                     axis=1)))) if observer_valid.any() else None,
         "final_tracking_error_m": float(tracking_error[-1]),
         "solver_failures": mpc.failures,
         "command_median_ms": float(np.median(log["command_ms"])),
@@ -173,9 +175,9 @@ def plot_results(log, summary, path):
         axes[0, 0].plot(t, log["reference"][:, i], "--", color=color, alpha=0.5)
         axes[1, 0].plot(t, log["force_estimate"][:, i], color=color, label=f"estimate {label}")
         axes[1, 0].plot(t, log["force_truth"][:, i], "--", color=color, alpha=0.5)
-        axes[2, 0].plot(t, log["tolerance"][:, i]*1000, label=label)
+        axes[2, 0].plot(t, log["tolerance"][:, i] * 1000, label=label)
     axes[0, 0].set_ylabel("EE position [m]; dashed = requested")
-    axes[0, 1].plot(t, np.linalg.norm(log["position"]-log["reference"], axis=1)*1000)
+    axes[0, 1].plot(t, np.linalg.norm(log["position"] - log["reference"], axis=1) * 1000)
     axes[0, 1].set_ylabel("Tracking error [mm]")
     axes[1, 0].set_ylabel("External force [N]; dashed = truth")
     axes[1, 1].plot(t, log["margin"])
@@ -208,7 +210,7 @@ def main():
                         help="Optional given world-frame EE force [N], instead of observer feedback")
     parser.add_argument("--output", type=Path, default=Path("outputs/interaction_mpc"))
     parser.add_argument("--video", action="store_true", help="Write simulation.mp4 with EGL on a headless server")
-    parser.add_argument("--viewer", action="store_true", help="Open MuJoCo's interactive desktop viewer")
+    parser.add_argument("--viewer", action="store_false", help="Open MuJoCo's interactive desktop viewer")
     args = parser.parse_args()
     if not np.isfinite(args.duration) or args.duration <= 0:
         parser.error("--duration must be positive and finite")

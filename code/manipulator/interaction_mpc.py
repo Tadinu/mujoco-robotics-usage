@@ -12,7 +12,6 @@ import numpy as np
 import osqp
 from scipy import sparse
 
-
 ROOT = Path(__file__).resolve().parents[2]
 ROBOTS = {
     "ur5e": ("asset/ur5e/ur5e.xml", [-1.57, -1.3, 1.7, -1.97, -1.57, 0],
@@ -96,7 +95,7 @@ def kinematics(model, data):
 
 def dynamics(model, data):
     mass = np.empty((model.nv, model.nv))
-    mujoco.mj_fullM(model, mass, data.qM)
+    mujoco.mj_fullM(model, data, mass)
     return mass, data.qfrc_bias.copy() - data.qfrc_passive
 
 
@@ -122,7 +121,7 @@ class ForceObserver:
         residual += joint_damping * (velocity - old_velocity)
         alpha = -np.expm1(-self.bandwidth * dt)
         self.residual += alpha * (residual - self.residual)
-        self.force = np.linalg.solve(jac @ jac.T + self.damping**2 * np.eye(jac.shape[0]),
+        self.force = np.linalg.solve(jac @ jac.T + self.damping ** 2 * np.eye(jac.shape[0]),
                                      jac @ self.residual)
         self.fit_error = float(np.linalg.norm(jac.T @ self.force - self.residual))
         return self.force.copy()
@@ -145,7 +144,7 @@ class InteractionMPC:
         self.orientation_weight = orientation_weight
         n, N = self.n, horizon
         rows, cols = np.indices((N, N))
-        self.Bq = np.kron(np.maximum(rows - cols + 0.5, 0) * dt**2, np.eye(n))
+        self.Bq = np.kron(np.maximum(rows - cols + 0.5, 0) * dt ** 2, np.eye(n))
         self.Bv = np.kron(np.tril(np.ones((N, N))) * dt, np.eye(n))
         self.times = np.arange(1, N + 1) * dt
         self.control_dt = control_dt
@@ -179,7 +178,7 @@ class InteractionMPC:
         offset = bias - disturbance
         load = np.max(np.abs(disturbance) / self.limits)
         # Smooth directional compliance tied to consumed torque capacity.
-        relaxation = load**4 / (load**4 + 0.25**4) if self.adaptive else 0.0
+        relaxation = load ** 4 / (load ** 4 + 0.25 ** 4) if self.adaptive else 0.0
         direction = force / max(np.linalg.norm(force), 1e-8)
         tolerance = 0.003 + 0.20 * relaxation * np.abs(direction)
         slack_weight = 20000 * np.eye(3)
@@ -191,7 +190,7 @@ class InteractionMPC:
         self.compliance_offset += -np.expm1(-self.control_dt / 0.1) * (equilibrium - self.compliance_offset)
         tolerance = np.maximum(tolerance, np.abs(self.compliance_offset) + 0.003)
         preferred_slack = self.compliance_offset
-        na, ns, nz = N*n, N*3, N*(n+4)
+        na, ns, nz = N * n, N * 3, N * (n + 4)
         P, linear = np.eye(nz) * 1e-7, np.zeros(nz)
 
         def least_squares(A, error, weight):
@@ -203,15 +202,15 @@ class InteractionMPC:
         dq_free = (q_free - q).reshape(-1)
         cart = np.kron(np.eye(N), jac) @ self.Bq
         tracking = np.zeros((ns, nz))
-        tracking[:, :na], tracking[:, na:na+ns] = cart, -np.eye(ns)
+        tracking[:, :na], tracking[:, na:na + ns] = cart, -np.eye(ns)
         free_error = (position + (q_free - q) @ jac.T - reference).reshape(-1)
         least_squares(tracking, free_error, 60000)
-        P[na:na+ns, na:na+ns] += 2 * np.kron(np.eye(N), slack_weight)
-        linear[na:na+ns] -= 2 * np.tile(slack_weight @ preferred_slack, N)
+        P[na:na + ns, na:na + ns] += 2 * np.kron(np.eye(N), slack_weight)
+        linear[na:na + ns] -= 2 * np.tile(slack_weight @ preferred_slack, N)
         # Hold initial EE orientation while allowing redundant posture changes.
         orientation_error = 0.5 * sum(np.cross(self.rotation[:, i], rotation[:, i])
                                       for i in range(3))
-        angular = np.zeros((3*N, nz))
+        angular = np.zeros((3 * N, nz))
         angular[:, :na] = np.kron(np.eye(N), jr) @ self.Bq
         least_squares(angular, np.tile(orientation_error, N)
                       + np.kron(np.eye(N), jr) @ dq_free, self.orientation_weight)
@@ -227,9 +226,9 @@ class InteractionMPC:
         torque[:, :na] = np.kron(np.eye(N), mass / self.limits[:, None])
         normalized_bias = np.tile(offset / self.limits, N)
         least_squares(torque, normalized_bias, 3)
-        P[na+ns:, na+ns:] += np.eye(N) * 50
+        P[na + ns:, na + ns:] += np.eye(N) * 50
         rho = np.zeros_like(torque)
-        rho[:, na+ns:] = np.kron(np.eye(N), np.ones((n, 1)))
+        rho[:, na + ns:] = np.kron(np.eye(N), np.ones((n, 1)))
         constraints, lower, upper = [], [], []
 
         def bound(A, lo, hi):
@@ -258,7 +257,7 @@ class InteractionMPC:
             self.previous_solution = result.x
             acceleration = result.x[:n]
             command = mass @ acceleration + offset
-            slack = result.x[na:na+3]
+            slack = result.x[na:na + 3]
         else:
             self.failures += 1
             self.previous_solution = None
